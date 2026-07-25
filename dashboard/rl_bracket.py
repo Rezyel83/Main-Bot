@@ -33,8 +33,20 @@ body{font-family:system-ui,sans-serif;background:#0a0a12;color:#e5e7eb;min-heigh
 def _lreq(f):
     @wraps(f)
     def dec(*a, **kw):
-        if "user_id" not in session: return redirect(url_for("auth.login"))
-        return f(*a, **kw)
+        if "user_id" in session:
+            return f(*a, **kw)
+        gid = kw.get("gid")
+        pub_uid = session.get("pub_user_id")
+        if gid and pub_uid:
+            from utils import col, _find
+            bot = current_app.bot
+            teams = runasync(_find(col("rl_teams"), {"guild_id": int(gid)}), bot) or []
+            for t in teams:
+                if not isinstance(t, dict): continue
+                for m in t.get("members", []):
+                    if isinstance(m, dict) and m.get("user_id") == int(pub_uid) and m.get("rolle") in ("Captain", "Team Leader"):
+                        return f(*a, **kw)
+        return redirect(url_for("auth.login"))
     return dec
 
 def _build_bracket_html(size):

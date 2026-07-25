@@ -225,7 +225,7 @@ def create_app(bot_instance):
     import importlib
     for mod in ["auth","overview","moderation","economy","giveaways","suggestions","team",
                 "applications","rss","rl_teams","notifications","channel_perms","channels",
-                "mod_logs","settings","roles","counting","rl_bracket"]:
+                "mod_logs","settings","roles","counting","rl_bracket","public"]:
         try:
             m = importlib.import_module(f"dashboard.{mod}")
             app.register_blueprint(m.bp)
