@@ -33,9 +33,15 @@ body{font-family:system-ui,sans-serif;background:#0a0a12;color:#e5e7eb;min-heigh
 def _lreq(f):
     @wraps(f)
     def dec(*a, **kw):
-        if "user_id" in session:
-            return f(*a, **kw)
         gid = kw.get("gid")
+        if "user_id" in session:
+            ug = uguilds(session.get("access_token", ""))
+            bg = {g["id"] for g in bguilds()}
+            ug2 = next((x for x in ug if x["id"] == gid), None)
+            if ug2 and gid in bg:
+                p = int(ug2.get("permissions", 0))
+                if p & 0x8 or p & 0x20:
+                    return f(*a, **kw)
         pub_uid = session.get("pub_user_id")
         if gid and pub_uid:
             from utils import col, _find
