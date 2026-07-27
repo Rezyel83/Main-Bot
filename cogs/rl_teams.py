@@ -3,7 +3,7 @@ from discord.ext import commands
 from discord import app_commands
 from datetime import datetime
 from typing import Optional
-from utils import col, is_admin
+from utils import col, is_admin, rl_user_team
 
 class RLTeams(commands.Cog):
     def __init__(self, bot):
@@ -31,6 +31,9 @@ class RLTeams(commands.Cog):
         if not t: await i.followup.send("❌ Du hast kein Team."); return
         if any(m["user_id"] == user.id for m in t["members"]):
             await i.followup.send("❌ Bereits im Team!"); return
+        other = await rl_user_team(i.guild_id, user.id)
+        if other:
+            await i.followup.send(f"❌ {user.mention} ist bereits im Team **{other['name']}**. Nur ein Admin kann einen Transfer machen."); return
         if rolle.lower() == "trainer":
             if len(t.get("trainers", [])) >= 2:
                 await i.followup.send("❌ Maximal 2 Trainer erlaubt!"); return
@@ -54,6 +57,9 @@ class RLTeams(commands.Cog):
         if not t: await i.followup.send("❌ Team nicht gefunden."); return
         if any(m["user_id"] == i.user.id for m in t["members"]):
             await i.followup.send("❌ Bereits im Team!"); return
+        other = await rl_user_team(i.guild_id, i.user.id)
+        if other:
+            await i.followup.send(f"❌ Du bist bereits im Team **{other['name']}**. Verlasse es zuerst mit /rl-team-leave."); return
         await col("rl_teams").update_one(
             {"_id": t["_id"]},
             {"$push": {"members": {"user_id": i.user.id, "username": str(i.user), "epic": "", "rolle": "Spieler"}}}

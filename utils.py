@@ -135,3 +135,11 @@ async def _mlog(g, e, bot=None):
         if ch:
             try: await ch.send(embed=e)
             except: pass
+
+# ── RL Teams helper ────────────────────────────────────────────
+async def rl_user_team(gid: int, uid: int):
+    """Return the RL team doc a user currently belongs to (member or trainer), or None."""
+    return await col("rl_teams").find_one({
+        "guild_id": gid,
+        "$or": [{"members.user_id": uid}, {"trainers.user_id": uid}]
+    })

@@ -84,14 +84,22 @@ def public_rl(gid):
     if my_uid:
         my_team, my_role, is_leader = _my_role(int(my_uid), teams_raw)
 
+    season_doc = runasync(col("rl_seasons").find_one({"guild_id": int(gid), "active": True}), bot)
+    active_num = str(season_doc.get("num", 1)) if season_doc else "1"
+    season_name = season_doc.get("name", f"Season {active_num}") if season_doc else "Season 1"
+
     if request.method == "POST" and is_leader and my_team:
         from bson import ObjectId
+        from utils import rl_user_team
         action = request.form.get("action", "")
         tid = str(my_team["_id"])
         if action == "leader_add_member":
             uid = request.form.get("uid", "").strip()
             epic = request.form.get("epic", "").strip()
             if uid.isdigit():
+                other = runasync(rl_user_team(int(gid), int(uid)), bot)
+                if other and str(other.get("_id")) != tid:
+                    return redirect(f"/public/{gid}/rl")
                 from app import get_member_name
                 user_str = get_member_name(gid, uid, bot).split(" / ")[0]
                 async def _add():
@@ -115,19 +123,21 @@ def public_rl(gid):
 
     cards = ""
     for t in teams_raw:
-        w,l,d = t.get("wins",0),t.get("losses",0),t.get("draws",0)
+        ss = t.get("season_stats", {}).get(active_num, {})
+        w,l,d = ss.get("wins",0), ss.get("losses",0), ss.get("draws",0)
+        gf,ga = ss.get("gf",0), ss.get("ga",0)
         wr = _wr(w,l,d)
         wrc = "#22c55e" if wr>=60 else ("#eab308" if wr>=40 else "#f87171")
         status = t.get("status","Aktiv")
         sc = STATUS_COLOR.get(status,"#6b7280")
         members = [m for m in t.get("members",[]) if isinstance(m,dict)]
-        matches = t.get("matches",[])
+        matches = [m for m in t.get("matches",[]) if str(m.get("season")) == active_num]
         last5 = "".join(
             f'<span style="color:{"#22c55e" if m.get("result")=="W" else "#f87171" if m.get("result")=="L" else "#eab308"};font-weight:700">{m.get("result","?")}</span>'
             for m in reversed(matches[-5:])
         )
         mine = my_team and str(t["_id"]) == str(my_team["_id"])
-        cards += f'''<div style="background:#13121f;border:1px solid {"#8b5cf6" if mine else "#1e1b2e"};border-radius:14px;padding:1.25rem">
+        cards += f'''<div data-name="{t.get("name","").lower()}" style="background:#13121f;border:1px solid {"#8b5cf6" if mine else "#1e1b2e"};border-radius:14px;padding:1.25rem">
   <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem">
     <div>
       <div style="font-size:1.05rem;font-weight:700">🚗 {t.get("name","")} {"⭐" if mine else ""}</div>
@@ -147,6 +157,7 @@ def public_rl(gid):
     </div>
   </div>
   <div style="font-size:.78rem;color:#6b7280">👥 {len(members)} Spieler &bull; Letzte 5: {last5 or "—"}</div>
+  <div style="font-size:.75rem;color:#6b7280;margin-top:.25rem">⚽ Tore {gf}:{ga} &bull; Diff {gf-ga:+d}</div>
 </div>'''
 
     if my_uid:
@@ -224,11 +235,20 @@ body{{font-family:system-ui,sans-serif;background:#07070d;color:#e5e7eb;min-heig
 </div>
 <div style="padding:1.5rem;max-width:1100px;margin:0 auto">
   {my_panel}
-  <div style="color:#4b5563;font-size:.78rem;margin-bottom:.75rem">{len(teams_raw)} Teams</div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:1rem">
+  <div style="color:#4b5563;font-size:.78rem;margin-bottom:.75rem">{len(teams_raw)} Teams &bull; {season_name}</div>
+  <input id="pubsearch" placeholder="🔍 Team suchen..." oninput="filterPub(this.value)" style="width:100%;padding:.6rem .9rem;background:#13121f;border:1px solid #211e35;border-radius:8px;color:#fff;font-size:.85rem;margin-bottom:.9rem">
+  <div id="pubgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:1rem">
     {cards or '<div style="color:#4b5563;text-align:center;padding:3rem;grid-column:1/-1">Keine Teams</div>'}
   </div>
 </div>
 <div style="text-align:center;padding:1rem;color:#211e35;font-size:.75rem;margin-top:2rem">RLD Dashboard &mdash; Made by Rezyel</div>
+<script>
+function filterPub(q){{
+  q=q.toLowerCase();
+  document.querySelectorAll('#pubgrid > div[data-name]').forEach(el=>{{
+    el.style.display = el.dataset.name.includes(q) ? 'block' : 'none';
+  }});
+}}
+</script>
 </body>
 </html>'''
