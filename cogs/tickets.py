@@ -13,7 +13,6 @@ class CloseTicketView(discord.ui.View):
         await i.response.defer()
         tk = await col("tickets").find_one({"channel_id": i.channel_id})
         if tk:
-            # Save transcript
             msgs = []
             async for msg in i.channel.history(limit=200, oldest_first=True):
                 msgs.append({
@@ -26,7 +25,6 @@ class CloseTicketView(discord.ui.View):
                 {"channel_id": i.channel_id},
                 {"$set": {"open": False, "closed_at": datetime.utcnow(), "transcript": msgs}}
             )
-            # Send log
             cfg = await gcfg(i.guild_id)
             log_cid = cfg.get("log_channels", {}).get("ticket_log") or cfg.get("ticket_log")
             if log_cid:
@@ -73,13 +71,13 @@ class TicketView(discord.ui.View):
         await ch.send(embed=e, view=CloseTicketView())
         await i.followup.send(f"✅ Ticket erstellt: {ch.mention}", ephemeral=True)
 
-class Tickets(commands.Cog):
+class Tickets(commands.GroupCog, name="ticket", description="Ticket-System Befehle."):
     def __init__(self, bot):
         self.bot = bot
         bot.add_view(TicketView())
         bot.add_view(CloseTicketView())
 
-    @app_commands.command(name="ticket-setup", description="[Admin] Ticket-Panel erstellen.")
+    @app_commands.command(name="setup", description="[Admin] Ticket-Panel erstellen.")
     @is_admin()
     async def tsetup_cmd(self, i: discord.Interaction, titel: str = "Support",
                           beschreibung: str = "Klicke den Button um ein Ticket zu öffnen."):
@@ -87,7 +85,7 @@ class Tickets(commands.Cog):
         await i.channel.send(embed=e, view=TicketView())
         await i.response.send_message("✅ Ticket-Panel erstellt!", ephemeral=True)
 
-    @app_commands.command(name="ticket-team", description="[Admin] Ticket Team-Rolle & Kategorie setzen.")
+    @app_commands.command(name="team", description="[Admin] Ticket Team-Rolle & Kategorie setzen.")
     @is_admin()
     async def tteam_cmd(self, i: discord.Interaction, rolle: discord.Role,
                          kategorie: discord.CategoryChannel = None):
@@ -99,7 +97,7 @@ class Tickets(commands.Cog):
         ivcfg(i.guild_id)
         await i.followup.send(f"✅ Ticket Team: {rolle.mention}")
 
-    @app_commands.command(name="ticket-list", description="[Mod] Offene Tickets anzeigen.")
+    @app_commands.command(name="list", description="[Mod] Offene Tickets anzeigen.")
     @is_mod()
     async def tlist_cmd(self, i: discord.Interaction):
         await i.response.defer()
@@ -115,7 +113,7 @@ class Tickets(commands.Cog):
                 e.add_field(name=ch.name if ch else str(t["channel_id"]), value=name, inline=True)
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="ticket-add", description="[Mod] User zu Ticket hinzufügen.")
+    @app_commands.command(name="add", description="[Mod] User zu Ticket hinzufügen.")
     @is_mod()
     async def tadd_user_cmd(self, i: discord.Interaction, user: discord.Member):
         await i.response.defer()
@@ -124,7 +122,7 @@ class Tickets(commands.Cog):
         await i.channel.set_permissions(user, read_messages=True, send_messages=True)
         await i.followup.send(f"✅ {user.mention} ({user.id}) zum Ticket hinzugefügt.")
 
-    @app_commands.command(name="ticket-remove", description="[Mod] User aus Ticket entfernen.")
+    @app_commands.command(name="remove", description="[Mod] User aus Ticket entfernen.")
     @is_mod()
     async def tremove_user_cmd(self, i: discord.Interaction, user: discord.Member):
         await i.response.defer()

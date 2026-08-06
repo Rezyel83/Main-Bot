@@ -7,7 +7,7 @@ from utils import col, is_admin, is_mod
 import logging
 log = logging.getLogger("rld")
 
-class RSS(commands.Cog):
+class RSS(commands.GroupCog, name="rss", description="RSS Feed Befehle."):
     def __init__(self, bot):
         self.bot = bot
         self.rss_loop.start()
@@ -15,7 +15,7 @@ class RSS(commands.Cog):
     def cog_unload(self):
         self.rss_loop.cancel()
 
-    @app_commands.command(name="rss-add", description="[Admin] RSS Feed hinzufügen (max 5).")
+    @app_commands.command(name="add", description="[Admin] RSS Feed hinzufügen (max 5).")
     @is_admin()
     async def rssadd(self, i: discord.Interaction, name: str, url: str,
                      kanal: discord.TextChannel, ping_rolle: Optional[discord.Role] = None):
@@ -38,13 +38,13 @@ class RSS(commands.Cog):
         })
         await i.followup.send(f"✅ RSS **{name}** → {kanal.mention}" + (f" | Ping: {ping_rolle.mention}" if ping_rolle else ""))
 
-    @app_commands.command(name="rss-remove", description="[Admin] RSS Feed entfernen.")
+    @app_commands.command(name="remove", description="[Admin] RSS Feed entfernen.")
     @is_admin()
     async def rssremove(self, i: discord.Interaction, name: str):
         r = await col("rss_feeds").delete_one({"guild_id": i.guild_id, "name": name})
         await i.response.send_message("✅ Entfernt." if r.deleted_count else "❌ Nicht gefunden.")
 
-    @app_commands.command(name="rss-list", description="RSS Feeds anzeigen.")
+    @app_commands.command(name="list", description="RSS Feeds anzeigen.")
     async def rsslist(self, i: discord.Interaction):
         await i.response.defer()
         fs = await col("rss_feeds").find({"guild_id": i.guild_id}).to_list(5)
@@ -64,7 +64,7 @@ class RSS(commands.Cog):
         e.set_footer(text=f"{len(fs)}/5 Slots belegt")
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="rss-toggle", description="[Admin] RSS Feed aktivieren/deaktivieren.")
+    @app_commands.command(name="toggle", description="[Admin] RSS Feed aktivieren/deaktivieren.")
     @is_admin()
     async def rss_toggle(self, i: discord.Interaction, name: str):
         f = await col("rss_feeds").find_one({"guild_id": i.guild_id, "name": name})
@@ -113,3 +113,4 @@ class RSS(commands.Cog):
 
 async def setup(bot):
     await bot.add_cog(RSS(bot))
+    

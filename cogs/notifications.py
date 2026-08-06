@@ -10,7 +10,7 @@ log = logging.getLogger("rld")
 TWITCH_ID     = os.getenv("TWITCH_CLIENT_ID", "")
 TWITCH_SECRET = os.getenv("TWITCH_CLIENT_SECRET", "")
 
-class Notifications(commands.Cog):
+class Notifications(commands.GroupCog, name="notif", description="Notification Befehle."):
     def __init__(self, bot):
         self.bot = bot
         self.twitch_loop.start()
@@ -18,7 +18,7 @@ class Notifications(commands.Cog):
     def cog_unload(self):
         self.twitch_loop.cancel()
 
-    @app_commands.command(name="notif-twitch", description="[Admin] Twitch Notification einrichten.")
+    @app_commands.command(name="twitch", description="[Admin] Twitch Notification einrichten.")
     @is_admin()
     async def ntwitch(self, i: discord.Interaction, streamer: str, kanal: discord.TextChannel,
                       ping_rolle: Optional[discord.Role] = None,
@@ -37,13 +37,13 @@ class Notifications(commands.Cog):
             (f" | Ping: {ping_rolle.mention}" if ping_rolle else "")
         )
 
-    @app_commands.command(name="notif-remove", description="[Admin] Notification entfernen.")
+    @app_commands.command(name="remove", description="[Admin] Notification entfernen.")
     @is_admin()
     async def nremove(self, i: discord.Interaction, name: str):
         r = await col("notifications").delete_one({"guild_id": i.guild_id, "name": name.lower()})
         await i.response.send_message("✅ Entfernt." if r.deleted_count else "❌ Nicht gefunden.")
 
-    @app_commands.command(name="notif-list", description="Notifications anzeigen.")
+    @app_commands.command(name="list", description="Notifications anzeigen.")
     @is_mod()
     async def nlist(self, i: discord.Interaction):
         await i.response.defer()
@@ -118,3 +118,4 @@ class Notifications(commands.Cog):
 
 async def setup(bot):
     await bot.add_cog(Notifications(bot))
+    

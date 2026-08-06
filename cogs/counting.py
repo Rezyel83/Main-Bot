@@ -5,7 +5,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils import col, gcfg, ivcfg, is_admin
 
-class Counting(commands.Cog):
+class Counting(commands.GroupCog, name="counting", description="Counting Befehle."):
     def __init__(self, bot):
         self.bot = bot
 
@@ -16,7 +16,6 @@ class Counting(commands.Cog):
         counting_ch = cfg.get("counting_channel")
         if not counting_ch or str(msg.channel.id) != str(counting_ch): return
 
-        # Get current counting state
         state = await col("counting").find_one({"guild_id": msg.guild.id})
         if not state:
             state = {"guild_id": msg.guild.id, "count": 0, "last_user": None, "high_score": 0}
@@ -26,16 +25,12 @@ class Counting(commands.Cog):
         last_user = state.get("last_user")
         high_score = state.get("high_score", 0)
 
-        # Check if message is a valid number
         try:
             num = int(msg.content.strip())
         except ValueError:
-            # Not a number - ignore (don't delete non-number messages)
             return
 
-        # Check rules
         if num != current + 1:
-            # Wrong number
             await msg.add_reaction("❌")
             await col("counting").update_one(
                 {"guild_id": msg.guild.id},
@@ -51,7 +46,6 @@ class Counting(commands.Cog):
             return
 
         if last_user and last_user == msg.author.id:
-            # Same user twice in a row
             await msg.add_reaction("❌")
             await col("counting").update_one(
                 {"guild_id": msg.guild.id},
@@ -66,7 +60,6 @@ class Counting(commands.Cog):
             )
             return
 
-        # Correct!
         new_count = current + 1
         new_high = max(high_score, new_count)
         await col("counting").update_one(
@@ -76,18 +69,16 @@ class Counting(commands.Cog):
         ivcfg(msg.guild.id)
         await msg.add_reaction("✅")
 
-        # Milestone reactions
         if new_count % 100 == 0:
             await msg.add_reaction("🎉")
             await msg.channel.send(f"🎉 **{new_count}** erreicht! Weiter so!", delete_after=5)
         elif new_count % 50 == 0:
             await msg.add_reaction("🔥")
 
-        # New high score
         if new_count > high_score:
             await msg.add_reaction("🏆")
 
-    @app_commands.command(name="counting-setup", description="[Admin] Counting Kanal einrichten.")
+    @app_commands.command(name="setup", description="[Admin] Counting Kanal einrichten.")
     @is_admin()
     async def counting_setup(self, i: discord.Interaction, kanal: discord.TextChannel):
         await i.response.defer()
@@ -97,7 +88,6 @@ class Counting(commands.Cog):
             upsert=True
         )
         ivcfg(i.guild_id)
-        # Reset count
         await col("counting").update_one(
             {"guild_id": i.guild_id},
             {"$set": {"count": 0, "last_user": None, "high_score": 0}},
@@ -115,7 +105,7 @@ class Counting(commands.Cog):
             color=discord.Color.blurple()
         ))
 
-    @app_commands.command(name="counting-reset", description="[Admin] Counting zurücksetzen.")
+    @app_commands.command(name="reset", description="[Admin] Counting zurücksetzen.")
     @is_admin()
     async def counting_reset(self, i: discord.Interaction):
         await i.response.defer()
@@ -126,12 +116,12 @@ class Counting(commands.Cog):
         )
         await i.followup.send("✅ Counting zurückgesetzt! Nächste Zahl: **1**")
 
-    @app_commands.command(name="counting-score", description="Aktuellen Stand anzeigen.")
+    @app_commands.command(name="score", description="Aktuellen Stand anzeigen.")
     async def counting_score(self, i: discord.Interaction):
         await i.response.defer()
         state = await col("counting").find_one({"guild_id": i.guild_id})
         if not state:
-            await i.followup.send("❌ Counting nicht eingerichtet. Nutze /counting-setup")
+            await i.followup.send("❌ Counting nicht eingerichtet. Nutze /counting setup")
             return
         e = discord.Embed(title="🔢 Counting Status", color=discord.Color.blurple())
         e.add_field(name="Aktueller Stand", value=str(state.get("count", 0)))

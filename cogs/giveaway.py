@@ -6,7 +6,7 @@ from typing import Optional
 import random, re, sys, os
 from utils import col, is_admin
 
-class Giveaway(commands.Cog):
+class Giveaway(commands.GroupCog, name="giveaway", description="Giveaway Befehle."):
     def __init__(self, bot):
         self.bot = bot
         self.gw_loop.start()
@@ -14,7 +14,7 @@ class Giveaway(commands.Cog):
     def cog_unload(self):
         self.gw_loop.cancel()
 
-    @app_commands.command(name="giveaway-start", description="[Admin] Giveaway starten.")
+    @app_commands.command(name="start", description="[Admin] Giveaway starten.")
     @is_admin()
     async def gw_cmd(self, i: discord.Interaction, preis: str, dauer: str, gewinner: int = 1,
                      rolle: Optional[discord.Role] = None, kanal: Optional[discord.TextChannel] = None):
@@ -45,7 +45,7 @@ class Giveaway(commands.Cog):
         })
         await i.followup.send(f"✅ Giveaway in {ziel.mention} gestartet!", ephemeral=True)
 
-    @app_commands.command(name="giveaway-end", description="[Admin] Giveaway sofort beenden.")
+    @app_commands.command(name="end", description="[Admin] Giveaway sofort beenden.")
     @is_admin()
     async def gw_end_cmd(self, i: discord.Interaction, message_id: str):
         await i.response.defer()
@@ -55,7 +55,7 @@ class Giveaway(commands.Cog):
         await self._end_giveaway(gw)
         await i.followup.send("✅ Giveaway beendet.")
 
-    @app_commands.command(name="giveaway-reroll", description="[Admin] Neuen Gewinner auswählen.")
+    @app_commands.command(name="reroll", description="[Admin] Neuen Gewinner auswählen.")
     @is_admin()
     async def gwreroll_cmd(self, i: discord.Interaction, message_id: str):
         await i.response.defer()
@@ -72,6 +72,7 @@ class Giveaway(commands.Cog):
         except Exception as ex:
             await i.followup.send(f"❌ Fehler: {ex}")
 
+    @app_commands.command(name="list", description="[Admin] Aktive Giveaways anzeigen.")
     @is_admin()
     async def gw_list_cmd(self, i: discord.Interaction):
         await i.response.defer()
