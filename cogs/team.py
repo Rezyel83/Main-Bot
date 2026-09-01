@@ -111,6 +111,7 @@ class Team(commands.Cog):
                 await ch.send(embed=e)
         await i.followup.send("✅ Bewerbung eingereicht!")
 
+    @app_commands.command(name="bewerbungen", description="[Admin] Offene Bewerbungen anzeigen.")
     @is_admin()
     async def bewerbungen_cmd(self, i: discord.Interaction):
         await i.response.defer()
@@ -123,6 +124,7 @@ class Team(commands.Cog):
             e.add_field(name=name, value=f"Alter: {a['alter']}\n{a['verfuegbarkeit']}", inline=True)
         await i.followup.send(embed=e)
 
+    @app_commands.command(name="bewerbung-accept", description="[Admin] Bewerbung annehmen.")
     @is_admin()
     async def bacc_cmd(self, i: discord.Interaction, user: discord.Member):
         await i.response.defer()
@@ -133,6 +135,7 @@ class Team(commands.Cog):
         except: pass
         await i.followup.send(f"✅ {user.mention} ({user.id}) angenommen!")
 
+    @app_commands.command(name="bewerbung-deny", description="[Admin] Bewerbung ablehnen.")
     @is_admin()
     async def bdeny_cmd(self, i: discord.Interaction, user: discord.Member, grund: str = "Kein Grund"):
         await i.response.defer()

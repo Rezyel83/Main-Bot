@@ -79,12 +79,12 @@ class Moderation(commands.Cog):
     async def warn_cmd(self, i: discord.Interaction, user: discord.Member, grund: str):
         await i.response.defer()
         if not i.guild: await i.followup.send("❌ Guild nicht gefunden"); return
+        n = await logcase(i.guild_id, i.user.id, user.id, "warn", grund)
         await col("warns").insert_one({
             "guild_id": i.guild_id, "user_id": user.id, "mod_id": i.user.id,
-            "grund": grund, "ts": datetime.utcnow()
+            "grund": grund, "ts": datetime.utcnow(), "case": n
         })
         cnt = await col("warns").count_documents({"guild_id": i.guild_id, "user_id": user.id})
-        n = await logcase(i.guild_id, i.user.id, user.id, "warn", grund)
         try: await user.send(f"Verwarnung auf **{i.guild.name}**. Grund: {grund} (Warn #{cnt})")
         except: pass
         e = discord.Embed(title=f"⚠️ Warn | Case #{n}", color=discord.Color.yellow())
@@ -105,23 +105,24 @@ class Moderation(commands.Cog):
         if not ws:
             e.description = "Keine Verwarnungen."
         else:
-            for idx, w in enumerate(ws, 1):
+            for w in ws:
                 md = i.guild.get_member(w["mod_id"])
                 mod_str = f"{md} ({md.id})" if md else str(w["mod_id"])
+                case_str = f"Case #{w['case']}" if w.get("case") is not None else "Case ?"
                 e.add_field(
-                    name=f"#{idx} – {w['ts'].strftime('%d.%m.%Y %H:%M')}",
+                    name=f"{case_str} – {w['ts'].strftime('%d.%m.%Y %H:%M')}",
                     value=f"{w['grund']}\nMod: {mod_str}", inline=False
                 )
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="unwarn", description="Letzte Verwarnung entfernen.")
+    @app_commands.command(name="unwarn", description="Verwarnung per Case-Nummer entfernen.")
     @is_mod()
-    async def unwarn_cmd(self, i: discord.Interaction, user: discord.Member):
+    async def unwarn_cmd(self, i: discord.Interaction, user: discord.Member, case: int):
         await i.response.defer()
-        l = await col("warns").find_one({"guild_id": i.guild_id, "user_id": user.id}, sort=[("ts", -1)])
-        if not l: await i.followup.send("❌ Keine Verwarnungen."); return
-        await col("warns").delete_one({"_id": l["_id"]})
-        await i.followup.send(f"✅ Letzte Warn von {user.mention} ({user.id}) entfernt.")
+        w = await col("warns").find_one({"guild_id": i.guild_id, "user_id": user.id, "case": case})
+        if not w: await i.followup.send(f"❌ Keine Verwarnung mit Case #{case} für {user.mention} gefunden."); return
+        await col("warns").delete_one({"_id": w["_id"]})
+        await i.followup.send(f"✅ Warn Case #{case} von {user.mention} ({user.id}) entfernt.")
 
     @app_commands.command(name="clearwarns", description="[Admin] Alle Warns löschen.")
     @is_admin()
@@ -172,7 +173,26 @@ class Moderation(commands.Cog):
         await i.response.defer()
         if not i.guild or not i.channel or not hasattr(i.channel, "set_permissions"):
             await i.followup.send("❌ Nicht verfügbar"); return
+
+        existing = await col("locked_channels").find_one({"channel_id": i.channel.id})
+        if existing:
+            await i.followup.send("❌ Kanal ist bereits gesperrt."); return
+
+        # Jede Rolle/jedes Mitglied mit explizitem "Send Messages: Allow" überschreibt sonst die @everyone-Sperre.
+        # Also merken wir uns diese Overwrites und setzen sie temporär auf False.
+        overridden = []
+        for target, overwrite in i.channel.overwrites.items():
+            if overwrite.send_messages is True:
+                overridden.append(-target.id if isinstance(target, discord.Role) else target.id)
+                new_ow = overwrite
+                new_ow.send_messages = False
+                await i.channel.set_permissions(target, overwrite=new_ow)
+
         await i.channel.set_permissions(i.guild.default_role, send_messages=False)
+        await col("locked_channels").insert_one({
+            "channel_id": i.channel.id, "guild_id": i.guild_id,
+            "overridden_ids": overridden, "ts": datetime.utcnow()
+        })
         await i.followup.send("🔒 Kanal gesperrt.")
 
     @app_commands.command(name="unlock", description="Kanal entsperren.")
@@ -181,14 +201,39 @@ class Moderation(commands.Cog):
         await i.response.defer()
         if not i.guild or not i.channel or not hasattr(i.channel, "set_permissions"):
             await i.followup.send("❌ Nicht verfügbar"); return
+
+        rec = await col("locked_channels").find_one({"channel_id": i.channel.id})
         await i.channel.set_permissions(i.guild.default_role, send_messages=True)
+
+        if rec:
+            for tid in rec.get("overridden_ids", []):
+                if tid < 0:
+                    target = i.guild.get_role(-tid)
+                else:
+                    target = i.guild.get_member(tid)
+                if target:
+                    ow = i.channel.overwrites_for(target)
+                    ow.send_messages = True
+                    await i.channel.set_permissions(target, overwrite=ow)
+            await col("locked_channels").delete_one({"_id": rec["_id"]})
+
         await i.followup.send("🔓 Kanal entsperrt.")
 
     @app_commands.command(name="nick", description="Nickname ändern.")
     @is_mod()
     async def nick_cmd(self, i: discord.Interaction, user: discord.Member, name: str = ""):
         await i.response.defer()
-        await user.edit(nick=name or None)
+        if not i.guild: await i.followup.send("❌ Guild nicht gefunden"); return
+        if user.id == i.guild.owner_id:
+            await i.followup.send("❌ Der Nickname des Server-Owners kann nicht geändert werden."); return
+        if i.guild.me.top_role <= user.top_role:
+            await i.followup.send(f"❌ Meine Rolle steht nicht über der von {user.mention} – ich darf den Nick nicht ändern."); return
+        try:
+            await user.edit(nick=name or None)
+        except discord.Forbidden:
+            await i.followup.send("❌ Fehlende Berechtigung (\"Nicknamen verwalten\") oder Rollen-Hierarchie blockiert die Änderung."); return
+        except Exception as ex:
+            await i.followup.send(f"❌ Fehler: {ex}"); return
         await i.followup.send(f"✅ Nick von {user.mention} ({user.id}) geändert.")
 
     @app_commands.command(name="raid-mode", description="[Admin] Raid Mode an/aus.")

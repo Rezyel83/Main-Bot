@@ -227,6 +227,29 @@ class Economy(commands.Cog):
                 except: pass
         await i.followup.send(f"✅ **{it['name']}** gekauft!")
 
+    @app_commands.command(name="eco-use", description="Item aus dem Inventar einlösen.")
+    async def use_cmd(self, i: discord.Interaction, item_name: str):
+        await i.response.defer()
+        eco = await heco(i.guild_id, i.user.id)
+        inv = eco.get("inventory", [])
+        match = next((it for it in inv if it.lower() == item_name.lower()), None)
+        if not match:
+            await i.followup.send("❌ Item nicht im Inventar."); return
+        await col("economy").update_one(
+            {"guild_id": i.guild_id, "user_id": i.user.id},
+            {"$pull": {"inventory": match}}
+        )
+        e = discord.Embed(title="🎁 Item eingelöst", color=discord.Color.green())
+        e.add_field(name="User", value=f"{i.user.mention} ({i.user.id})")
+        e.add_field(name="Item", value=match)
+        cfg = await gcfg(i.guild_id)
+        rid = cfg.get("eco_manager_role")
+        ping = ""
+        if rid:
+            r = i.guild.get_role(int(rid))
+            if r: ping = r.mention
+        await i.followup.send(content=ping if ping else None, embed=e)
+
     @app_commands.command(name="eco-inventory", description="Inventar anzeigen.")
     async def inv_cmd(self, i: discord.Interaction):
         await i.response.defer()
@@ -244,6 +267,7 @@ class Economy(commands.Cog):
         action = "gegeben" if menge > 0 else "abgezogen"
         await i.followup.send(f"✅ **{abs(menge)} Coins** {action} → {user.mention} ({user.id})")
 
+    @app_commands.command(name="eco-shop-add", description="[Admin] Shop-Item hinzufügen.")
     @is_admin()
     async def shopadd(self, i: discord.Interaction, name: str, preis: int, beschreibung: str = "", rolle: discord.Role = None):
         it = {"name": name, "price": preis, "description": beschreibung}
@@ -253,6 +277,7 @@ class Economy(commands.Cog):
         ivcfg(i.guild_id)
         await i.response.send_message(f"✅ **{name}** für {preis} Coins hinzugefügt!")
 
+    @app_commands.command(name="eco-shop-remove", description="[Admin] Shop-Item entfernen.")
     @is_admin()
     async def shopremove(self, i: discord.Interaction, name: str):
         await col("config").update_one({"guild_id": i.guild_id}, {"$pull": {"shop": {"name": name}}})

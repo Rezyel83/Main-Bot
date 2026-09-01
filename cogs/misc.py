@@ -26,6 +26,15 @@ class Misc(commands.Cog):
         )
         await i.followup.send(f"💤 AFK gesetzt: *{grund}*")
 
+    @app_commands.command(name="unafk", description="AFK-Status entfernen.")
+    async def unafk_cmd(self, i: discord.Interaction):
+        await i.response.defer(ephemeral=True)
+        r = await col("afk").delete_one({"guild_id": i.guild_id, "user_id": i.user.id})
+        if r.deleted_count:
+            await i.followup.send("✅ AFK-Status entfernt. Willkommen zurück!", ephemeral=True)
+        else:
+            await i.followup.send("❌ Du warst nicht AFK.", ephemeral=True)
+
     @app_commands.command(name="afk-list", description="Alle AFK User anzeigen.")
     async def afk_list_cmd(self, i: discord.Interaction):
         await i.response.defer()
@@ -170,31 +179,6 @@ class Misc(commands.Cog):
             except: pass
         await col("suggestions").update_one({"_id": sg["_id"]}, {"$set": {"status": "abgelehnt"}})
         await i.followup.send("✅ Abgelehnt.")
-
-    # ── CUSTOM COMMANDS ───────────────────────────────────────
-    @app_commands.command(name="cmd-add", description="[Admin] Custom Command erstellen.")
-    @is_admin()
-    async def cmdadd(self, i: discord.Interaction, trigger: str, antwort: str):
-        await col("custom_commands").update_one(
-            {"guild_id": i.guild_id, "trigger": trigger.lower()},
-            {"$set": {"response": antwort}}, upsert=True
-        )
-        await i.response.send_message(f"✅ Command `{trigger}` erstellt!")
-
-    @app_commands.command(name="cmd-remove", description="[Admin] Custom Command entfernen.")
-    @is_admin()
-    async def cmdremove(self, i: discord.Interaction, trigger: str):
-        await col("custom_commands").delete_one({"guild_id": i.guild_id, "trigger": trigger.lower()})
-        await i.response.send_message(f"✅ Command `{trigger}` entfernt!")
-
-    @app_commands.command(name="cmd-list", description="Custom Commands anzeigen.")
-    async def cmdlist(self, i: discord.Interaction):
-        await i.response.defer()
-        cs = await col("custom_commands").find({"guild_id": i.guild_id}).to_list(50)
-        if not cs: await i.followup.send("Keine Custom Commands."); return
-        e = discord.Embed(title="⚙️ Custom Commands", color=discord.Color.blurple())
-        e.description = "\n".join(f"`{c['trigger']}` → {c['response'][:50]}" for c in cs)
-        await i.followup.send(embed=e)
 
     @reminder_loop.before_loop
     async def before_reminder(self):

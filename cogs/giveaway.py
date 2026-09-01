@@ -72,6 +72,7 @@ class Giveaway(commands.Cog):
         except Exception as ex:
             await i.followup.send(f"❌ Fehler: {ex}")
 
+    @app_commands.command(name="giveaway-list", description="[Admin] Aktive Giveaways anzeigen.")
     @is_admin()
     async def gw_list_cmd(self, i: discord.Interaction):
         await i.response.defer()

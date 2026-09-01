@@ -143,6 +143,7 @@ class RLTeams(commands.Cog):
         await col("rl_teams").update_one({"_id": t["_id"]}, {"$inc": {field: 1}})
         await i.followup.send(f"✅ {'Sieg' if gewonnen else 'Niederlage'} für **{team_name}** eingetragen.")
 
+    @app_commands.command(name="rl-team-rolle", description="[Admin] Rolle an alle Team-Mitglieder vergeben.")
     @is_admin()
     async def rlrole_cmd(self, i: discord.Interaction, team_name: str, rolle: discord.Role):
         await i.response.defer()
