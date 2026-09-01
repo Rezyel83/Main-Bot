@@ -5,11 +5,11 @@ from datetime import datetime
 from typing import Optional
 from utils import col, is_admin, rl_user_team
 
-class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
+class RLTeams(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="erstellen", description="RL Team erstellen.")
+    @app_commands.command(name="rl-team-erstellen", description="RL Team erstellen.")
     async def rlcreate_cmd(self, i: discord.Interaction, name: str, format: str = "3v3"):
         await i.response.defer()
         if await col("rl_teams").find_one({"guild_id": i.guild_id, "captain_id": i.user.id}):
@@ -24,7 +24,7 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
         })
         await i.followup.send(f"✅ Team **{name}** ({format}) erstellt!")
 
-    @app_commands.command(name="einladen", description="Spieler einladen.")
+    @app_commands.command(name="rl-team-einladen", description="Spieler einladen.")
     async def rlinvite_cmd(self, i: discord.Interaction, user: discord.Member, rolle: str = "Spieler"):
         await i.response.defer()
         t = await col("rl_teams").find_one({"guild_id": i.guild_id, "captain_id": i.user.id})
@@ -50,7 +50,7 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
         except: pass
         await i.followup.send(f"✅ {user.mention} ({user.id}) als **{rolle}** eingeladen!")
 
-    @app_commands.command(name="join", description="RL Team beitreten.")
+    @app_commands.command(name="rl-team-join", description="RL Team beitreten.")
     async def rljoin_cmd(self, i: discord.Interaction, team_name: str):
         await i.response.defer()
         t = await col("rl_teams").find_one({"guild_id": i.guild_id, "name": team_name})
@@ -59,24 +59,24 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
             await i.followup.send("❌ Bereits im Team!"); return
         other = await rl_user_team(i.guild_id, i.user.id)
         if other:
-            await i.followup.send(f"❌ Du bist bereits im Team **{other['name']}**. Verlasse es zuerst mit /rlteam leave."); return
+            await i.followup.send(f"❌ Du bist bereits im Team **{other['name']}**. Verlasse es zuerst mit /rl-team-leave."); return
         await col("rl_teams").update_one(
             {"_id": t["_id"]},
             {"$push": {"members": {"user_id": i.user.id, "username": str(i.user), "epic": "", "rolle": "Spieler"}}}
         )
         await i.followup.send(f"✅ Team **{team_name}** beigetreten!")
 
-    @app_commands.command(name="leave", description="RL Team verlassen.")
+    @app_commands.command(name="rl-team-leave", description="RL Team verlassen.")
     async def rlleave_cmd(self, i: discord.Interaction):
         await i.response.defer()
         t = await col("rl_teams").find_one({"guild_id": i.guild_id, "members.user_id": i.user.id})
         if not t: await i.followup.send("❌ Du bist in keinem Team."); return
         if t["captain_id"] == i.user.id:
-            await i.followup.send("❌ Captain kann nicht verlassen. Nutze /rlteam disband."); return
+            await i.followup.send("❌ Captain kann nicht verlassen. Nutze /rl-team-disband."); return
         await col("rl_teams").update_one({"_id": t["_id"]}, {"$pull": {"members": {"user_id": i.user.id}}})
         await i.followup.send("✅ Team verlassen.")
 
-    @app_commands.command(name="disband", description="RL Team auflösen.")
+    @app_commands.command(name="rl-team-disband", description="RL Team auflösen.")
     async def rldisband_cmd(self, i: discord.Interaction):
         await i.response.defer()
         t = await col("rl_teams").find_one({"guild_id": i.guild_id, "captain_id": i.user.id})
@@ -84,7 +84,7 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
         await col("rl_teams").delete_one({"_id": t["_id"]})
         await i.followup.send(f"✅ Team **{t['name']}** aufgelöst.")
 
-    @app_commands.command(name="liste", description="Alle RL Teams anzeigen.")
+    @app_commands.command(name="rl-teams", description="Alle RL Teams anzeigen.")
     async def rlteams_cmd(self, i: discord.Interaction):
         await i.response.defer()
         ts = await col("rl_teams").find({"guild_id": i.guild_id}).to_list(20)
@@ -100,7 +100,7 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
             )
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="info", description="Team Details anzeigen.")
+    @app_commands.command(name="rl-team-info", description="Team Details anzeigen.")
     async def rlinfo_cmd(self, i: discord.Interaction, team_name: str):
         await i.response.defer()
         t = await col("rl_teams").find_one({"guild_id": i.guild_id, "name": team_name})
@@ -122,7 +122,7 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
         e.add_field(name="Trainer", value=trainers_str, inline=False)
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="epic", description="Deinen Epic Games Namen setzen.")
+    @app_commands.command(name="rl-team-epic", description="Deinen Epic Games Namen setzen.")
     async def rlepic_cmd(self, i: discord.Interaction, epic_name: str):
         await i.response.defer()
         t = await col("rl_teams").find_one({"guild_id": i.guild_id, "members.user_id": i.user.id})
@@ -133,7 +133,7 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
         )
         await i.followup.send(f"✅ Epic Name gesetzt: **{epic_name}**")
 
-    @app_commands.command(name="result", description="[Admin] Ergebnis eintragen.")
+    @app_commands.command(name="rl-team-result", description="[Admin] Ergebnis eintragen.")
     @is_admin()
     async def rlresult_cmd(self, i: discord.Interaction, team_name: str, gewonnen: bool):
         await i.response.defer()
@@ -142,6 +142,18 @@ class RLTeams(commands.GroupCog, name="rlteam", description="RL Team Befehle."):
         field = "wins" if gewonnen else "losses"
         await col("rl_teams").update_one({"_id": t["_id"]}, {"$inc": {field: 1}})
         await i.followup.send(f"✅ {'Sieg' if gewonnen else 'Niederlage'} für **{team_name}** eingetragen.")
+
+    @is_admin()
+    async def rlrole_cmd(self, i: discord.Interaction, team_name: str, rolle: discord.Role):
+        await i.response.defer()
+        t = await col("rl_teams").find_one({"guild_id": i.guild_id, "name": team_name})
+        if not t: await i.followup.send("❌ Team nicht gefunden."); return
+        for m in t["members"]:
+            member = i.guild.get_member(m["user_id"])
+            if member:
+                try: await member.add_roles(rolle)
+                except: pass
+        await i.followup.send(f"✅ Rolle {rolle.mention} an alle Mitglieder von **{team_name}** vergeben.")
 
 async def setup(bot):
     await bot.add_cog(RLTeams(bot))

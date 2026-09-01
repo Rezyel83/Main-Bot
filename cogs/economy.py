@@ -6,11 +6,11 @@ from typing import Optional
 import random, sys, os
 from utils import col, heco, addcoins, gcfg, cdchk, is_mod, is_admin
 
-class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
+class Economy(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
 
-    @app_commands.command(name="balance", description="Kontostand anzeigen.")
+    @app_commands.command(name="eco-balance", description="Kontostand anzeigen.")
     async def bal_cmd(self, i: discord.Interaction, user: Optional[discord.Member] = None):
         await i.response.defer()
         z = user or i.user
@@ -22,7 +22,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         e.add_field(name="⭐ Rep", value=str(eco.get("rep", 0)))
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="deposit", description="Coins in die Bank einzahlen.")
+    @app_commands.command(name="eco-deposit", description="Coins in die Bank einzahlen.")
     async def deposit_cmd(self, i: discord.Interaction, menge: int):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -34,7 +34,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         )
         await i.followup.send(f"🏦 **{menge} Coins** eingezahlt.")
 
-    @app_commands.command(name="withdraw", description="Coins aus der Bank abheben.")
+    @app_commands.command(name="eco-withdraw", description="Coins aus der Bank abheben.")
     async def withdraw_cmd(self, i: discord.Interaction, menge: int):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -46,7 +46,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         )
         await i.followup.send(f"💳 **{menge} Coins** abgehoben.")
 
-    @app_commands.command(name="daily", description="Tägliche Coins.")
+    @app_commands.command(name="eco-daily", description="Tägliche Coins.")
     async def daily_cmd(self, i: discord.Interaction):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -69,7 +69,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
             color=discord.Color.gold()
         ))
 
-    @app_commands.command(name="work", description="Arbeiten gehen.")
+    @app_commands.command(name="eco-work", description="Arbeiten gehen.")
     async def work_cmd(self, i: discord.Interaction):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -83,7 +83,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         )
         await i.followup.send(f"💼 {random.choice(jobs)} → **+{amt} Coins**")
 
-    @app_commands.command(name="fish", description="Angeln.")
+    @app_commands.command(name="eco-fish", description="Angeln.")
     async def fish_cmd(self, i: discord.Interaction):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -97,7 +97,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         )
         await i.followup.send(f"🎣 Du hast **{f}** gefangen!" + (f" → **+{v} Coins**" if v else " → Nichts wert."))
 
-    @app_commands.command(name="mine", description="Schürfen.")
+    @app_commands.command(name="eco-mine", description="Schürfen.")
     async def mine_cmd(self, i: discord.Interaction):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -111,7 +111,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         )
         await i.followup.send(f"⛏️ Du hast **{m}** gefunden! → **+{v} Coins**")
 
-    @app_commands.command(name="gamble", description="Coins setzen.")
+    @app_commands.command(name="eco-gamble", description="Coins setzen.")
     async def gamble_cmd(self, i: discord.Interaction, menge: int):
         await i.response.defer()
         if menge <= 0: await i.followup.send("❌ Ungültig!"); return
@@ -124,7 +124,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
             await addcoins(i.guild_id, i.user.id, -menge)
             await i.followup.send(f"🎰 Verloren! **-{menge} Coins**")
 
-    @app_commands.command(name="rob", description="Coins stehlen.")
+    @app_commands.command(name="eco-rob", description="Coins stehlen.")
     async def rob_cmd(self, i: discord.Interaction, user: discord.Member):
         await i.response.defer()
         if user.id == i.user.id: await i.followup.send("❌ Nicht möglich!"); return
@@ -140,7 +140,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
             await addcoins(i.guild_id, i.user.id, -fn)
             await i.followup.send(f"👮 Erwischt! **-{fn} Coins**")
 
-    @app_commands.command(name="pay", description="Coins transferieren.")
+    @app_commands.command(name="eco-pay", description="Coins transferieren.")
     async def pay_cmd(self, i: discord.Interaction, user: discord.Member, menge: int):
         await i.response.defer()
         if menge <= 0: await i.followup.send("❌ Ungültig!"); return
@@ -150,7 +150,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         await addcoins(i.guild_id, user.id, menge)
         await i.followup.send(f"✅ **{menge} Coins** an {user.mention} ({user.id})!")
 
-    @app_commands.command(name="leaderboard", description="Reichste User.")
+    @app_commands.command(name="eco-leaderboard", description="Reichste User.")
     async def lb_cmd(self, i: discord.Interaction):
         await i.response.defer()
         if not i.guild: await i.followup.send("❌ Guild nicht gefunden"); return
@@ -165,7 +165,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         e.description = "\n".join(lines) or "Keine Daten."
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="slots", description="Slot Machine.")
+    @app_commands.command(name="eco-slots", description="Slot Machine.")
     async def slots_cmd(self, i: discord.Interaction, einsatz: int):
         await i.response.defer()
         if einsatz <= 0: await i.followup.send("❌ Ungültig!"); return
@@ -186,7 +186,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
             msg = f"🎰 {''.join(res)}\n❌ **-{einsatz} Coins**"
         await i.followup.send(msg)
 
-    @app_commands.command(name="rep", description="Rep geben.")
+    @app_commands.command(name="eco-rep", description="Rep geben.")
     async def rep_cmd(self, i: discord.Interaction, user: discord.Member):
         await i.response.defer()
         if user.id == i.user.id: await i.followup.send("❌ Keine Selbst-Rep!"); return
@@ -197,7 +197,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         await col("economy").update_one({"guild_id": i.guild_id, "user_id": i.user.id}, {"$set": {"last_rep": datetime.utcnow()}})
         await i.followup.send(f"⭐ {user.mention} ({user.id}) +1 Rep!")
 
-    @app_commands.command(name="shop", description="Shop anzeigen.")
+    @app_commands.command(name="eco-shop", description="Shop anzeigen.")
     async def shop_cmd(self, i: discord.Interaction):
         await i.response.defer()
         cfg = await gcfg(i.guild_id)
@@ -208,7 +208,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
             e.add_field(name=f"{it['name']} – {it['price']} Coins", value=it.get("description", "–"), inline=False)
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="buy", description="Item kaufen.")
+    @app_commands.command(name="eco-buy", description="Item kaufen.")
     async def buy_cmd(self, i: discord.Interaction, item_name: str):
         await i.response.defer()
         cfg = await gcfg(i.guild_id)
@@ -227,7 +227,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
                 except: pass
         await i.followup.send(f"✅ **{it['name']}** gekauft!")
 
-    @app_commands.command(name="inventory", description="Inventar anzeigen.")
+    @app_commands.command(name="eco-inventory", description="Inventar anzeigen.")
     async def inv_cmd(self, i: discord.Interaction):
         await i.response.defer()
         eco = await heco(i.guild_id, i.user.id)
@@ -236,7 +236,7 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         e.description = "\n".join(inv) if inv else "Leer."
         await i.followup.send(embed=e)
 
-    @app_commands.command(name="give", description="[Admin] Coins geben/abziehen.")
+    @app_commands.command(name="eco-give", description="[Admin] Coins geben/abziehen.")
     @is_admin()
     async def give_cmd(self, i: discord.Interaction, user: discord.Member, menge: int):
         await i.response.defer()
@@ -244,7 +244,6 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         action = "gegeben" if menge > 0 else "abgezogen"
         await i.followup.send(f"✅ **{abs(menge)} Coins** {action} → {user.mention} ({user.id})")
 
-    @app_commands.command(name="shop-add", description="[Admin] Shop Item hinzufügen.")
     @is_admin()
     async def shopadd(self, i: discord.Interaction, name: str, preis: int, beschreibung: str = "", rolle: discord.Role = None):
         it = {"name": name, "price": preis, "description": beschreibung}
@@ -254,7 +253,6 @@ class Economy(commands.GroupCog, name="eco", description="Economy Befehle."):
         ivcfg(i.guild_id)
         await i.response.send_message(f"✅ **{name}** für {preis} Coins hinzugefügt!")
 
-    @app_commands.command(name="shop-remove", description="[Admin] Shop Item entfernen.")
     @is_admin()
     async def shopremove(self, i: discord.Interaction, name: str):
         await col("config").update_one({"guild_id": i.guild_id}, {"$pull": {"shop": {"name": name}}})

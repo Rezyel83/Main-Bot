@@ -6,12 +6,10 @@ from typing import Optional
 from utils import col, is_admin, is_mod
 
 class Team(commands.Cog):
-    team_group = app_commands.Group(name="team", description="Team-Verwaltung.")
-
     def __init__(self, bot):
         self.bot = bot
 
-    @team_group.command(name="add", description="[Admin] User zum Team hinzufügen.")
+    @app_commands.command(name="team-add", description="[Admin] User zum Team hinzufügen.")
     @is_admin()
     async def tadd_cmd(self, i: discord.Interaction, user: discord.Member, rolle: str = "Moderator"):
         await col("team").update_one(
@@ -23,13 +21,13 @@ class Team(commands.Cog):
         )
         await i.response.send_message(f"✅ {user.mention} ({user.id}) → **{rolle}**")
 
-    @team_group.command(name="remove", description="[Admin] User aus Team entfernen.")
+    @app_commands.command(name="team-remove", description="[Admin] User aus Team entfernen.")
     @is_admin()
     async def tremove_cmd(self, i: discord.Interaction, user: discord.Member):
         await col("team").delete_one({"guild_id": i.guild_id, "user_id": user.id})
         await i.response.send_message(f"✅ {user.mention} ({user.id}) entfernt.")
 
-    @team_group.command(name="liste", description="Team anzeigen.")
+    @app_commands.command(name="team", description="Team anzeigen.")
     async def team_cmd(self, i: discord.Interaction):
         await i.response.defer()
         ms = await col("team").find({"guild_id": i.guild_id, "aktiv": True}).to_list(50)
@@ -43,7 +41,7 @@ class Team(commands.Cog):
                 e.add_field(name=m.get("rolle", "Mitglied"), value=name, inline=True)
         await i.followup.send(embed=e)
 
-    @team_group.command(name="abmelden", description="Abwesenheit eintragen.")
+    @app_commands.command(name="abmelden", description="Abwesenheit eintragen.")
     async def abmeld_cmd(self, i: discord.Interaction, von: str, bis: str, grund: str = "Kein Grund"):
         m = await col("team").find_one({"guild_id": i.guild_id, "user_id": i.user.id})
         if not m: await i.response.send_message("❌ Kein Team-Mitglied!", ephemeral=True); return
@@ -53,7 +51,7 @@ class Team(commands.Cog):
         )
         await i.response.send_message(f"✅ Abmeldung: **{von}** bis **{bis}**", ephemeral=True)
 
-    @team_group.command(name="notiz", description="Notiz hinzufügen (nur für dich selbst).")
+    @app_commands.command(name="team-notiz", description="Notiz hinzufügen (nur für dich selbst).")
     async def notiz_cmd(self, i: discord.Interaction, text: str):
         m = await col("team").find_one({"guild_id": i.guild_id, "user_id": i.user.id})
         if not m: await i.response.send_message("❌ Kein Team-Mitglied!", ephemeral=True); return
@@ -63,7 +61,7 @@ class Team(commands.Cog):
         )
         await i.response.send_message("✅ Notiz gespeichert!", ephemeral=True)
 
-    @team_group.command(name="warn", description="[Admin/Manager] Team-Mitglied verwarnen.")
+    @app_commands.command(name="team-warn", description="[Admin/Manager] Team-Mitglied verwarnen.")
     @is_mod()
     async def team_warn_cmd(self, i: discord.Interaction, user: discord.Member, grund: str):
         m = await col("team").find_one({"guild_id": i.guild_id, "user_id": user.id})
@@ -76,7 +74,7 @@ class Team(commands.Cog):
         except: pass
         await i.response.send_message(f"✅ Team-Warn an {user.mention} ({user.id}) gesendet.")
 
-    @team_group.command(name="kick", description="[Admin] Team-Mitglied kicken.")
+    @app_commands.command(name="team-kick", description="[Admin] Team-Mitglied kicken.")
     @is_admin()
     async def team_kick_cmd(self, i: discord.Interaction, user: discord.Member, grund: str = "Kein Grund"):
         await col("team").update_one(
@@ -113,7 +111,7 @@ class Team(commands.Cog):
                 await ch.send(embed=e)
         await i.followup.send("✅ Bewerbung eingereicht!")
 
-    # ── Phase 4: /bewerbungen, /bewerbung-accept, /bewerbung-deny werden noch angebunden ──
+    @is_admin()
     async def bewerbungen_cmd(self, i: discord.Interaction):
         await i.response.defer()
         apps = await col("applications").find({"guild_id": i.guild_id, "status": "offen"}).to_list(20)
@@ -125,6 +123,7 @@ class Team(commands.Cog):
             e.add_field(name=name, value=f"Alter: {a['alter']}\n{a['verfuegbarkeit']}", inline=True)
         await i.followup.send(embed=e)
 
+    @is_admin()
     async def bacc_cmd(self, i: discord.Interaction, user: discord.Member):
         await i.response.defer()
         ap = await col("applications").find_one({"guild_id": i.guild_id, "user_id": user.id, "status": "offen"})
@@ -134,6 +133,7 @@ class Team(commands.Cog):
         except: pass
         await i.followup.send(f"✅ {user.mention} ({user.id}) angenommen!")
 
+    @is_admin()
     async def bdeny_cmd(self, i: discord.Interaction, user: discord.Member, grund: str = "Kein Grund"):
         await i.response.defer()
         ap = await col("applications").find_one({"guild_id": i.guild_id, "user_id": user.id, "status": "offen"})

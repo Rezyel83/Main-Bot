@@ -7,11 +7,6 @@ import re, sys, os
 from utils import col, gcfg, ivcfg, is_admin
 
 class SetupMisc(commands.Cog):
-    setup_group = app_commands.Group(name="setup", description="Server-Einstellungen konfigurieren.")
-    afk_group = app_commands.Group(name="afk", description="AFK-Status verwalten.")
-    geburtstag_group = app_commands.Group(name="geburtstag", description="Geburtstage verwalten.")
-    cmd_group = app_commands.Group(name="cmd", description="Custom Commands verwalten.")
-
     def __init__(self, bot):
         self.bot = bot
         self.reminder_loop.start()
@@ -27,35 +22,38 @@ class SetupMisc(commands.Cog):
         await col("config").update_one({"guild_id": gid}, {"$set": fields}, upsert=True)
         ivcfg(gid)
 
-    # ── Phase 5: /setup welcome/goodbye/autorole/modlog werden noch angebunden ──
+    @is_admin()
     async def swelcome(self, i: discord.Interaction, kanal: discord.TextChannel, nachricht: str = "Willkommen {user} auf {server}! 🎉"):
         await i.response.defer()
         await self.cfgu(i.guild_id, {"welcome_channel": kanal.id, "welcome_msg": nachricht})
         await i.followup.send(f"✅ Willkommen → {kanal.mention}")
 
+    @is_admin()
     async def sgoodbye(self, i: discord.Interaction, kanal: discord.TextChannel, nachricht: str = "{user} hat den Server verlassen."):
         await i.response.defer()
         await self.cfgu(i.guild_id, {"goodbye_channel": kanal.id, "goodbye_msg": nachricht})
         await i.followup.send(f"✅ Abschied → {kanal.mention}")
 
+    @is_admin()
     async def sautorole(self, i: discord.Interaction, rolle: discord.Role):
         await i.response.defer()
         await self.cfgu(i.guild_id, {"auto_role": rolle.id})
         await i.followup.send(f"✅ Auto-Rolle: {rolle.mention}")
 
+    @is_admin()
     async def smodlog(self, i: discord.Interaction, kanal: discord.TextChannel):
         await i.response.defer()
         await self.cfgu(i.guild_id, {"mod_log": kanal.id, "log_channels.mod_log": kanal.id})
         await i.followup.send(f"✅ Mod-Log → {kanal.mention}")
 
-    @setup_group.command(name="automod", description="[Admin] Auto-Mod konfigurieren.")
+    @app_commands.command(name="setup-automod", description="[Admin] Auto-Mod konfigurieren.")
     @is_admin()
     async def sautomod(self, i: discord.Interaction, aktiviert: bool, spam: bool = True, links: bool = False, caps: bool = False, mention_limit: int = 5):
         await i.response.defer()
         await self.cfgu(i.guild_id, {"automod": {"enabled": aktiviert, "spam": spam, "links": links, "caps": caps, "bad_words": [], "mention_limit": mention_limit}})
         await i.followup.send(f"✅ Auto-Mod {'aktiviert' if aktiviert else 'deaktiviert'}.")
 
-    @setup_group.command(name="bot-status", description="[Admin] Bot Status setzen.")
+    @app_commands.command(name="setup-bot-status", description="[Admin] Bot Status setzen.")
     @is_admin()
     async def sbstatus(self, i: discord.Interaction, status: str):
         await i.response.defer()
@@ -63,28 +61,28 @@ class SetupMisc(commands.Cog):
         await self.bot.change_presence(activity=discord.Activity(type=discord.ActivityType.watching, name=status))
         await i.followup.send(f"✅ Status: **{status}**")
 
-    @setup_group.command(name="member-role", description="[Admin] Rolle für Member-Zähler.")
+    @app_commands.command(name="setup-member-role", description="[Admin] Rolle für Member-Zähler.")
     @is_admin()
     async def smemberrole(self, i: discord.Interaction, rolle: discord.Role):
         await i.response.defer()
         await self.cfgu(i.guild_id, {"member_count_role": rolle.id})
         await i.followup.send(f"✅ Member-Zähler Rolle: {rolle.mention}")
 
-    @setup_group.command(name="badword-add", description="[Admin] Verbotenes Wort hinzufügen.")
+    @app_commands.command(name="badword-add", description="[Admin] Verbotenes Wort hinzufügen.")
     @is_admin()
     async def bwadd(self, i: discord.Interaction, wort: str):
         await col("config").update_one({"guild_id": i.guild_id}, {"$addToSet": {"automod.bad_words": wort.lower()}}, upsert=True)
         ivcfg(i.guild_id)
         await i.response.send_message(f"✅ `{wort}` zur Blacklist.", ephemeral=True)
 
-    @setup_group.command(name="badword-remove", description="[Admin] Verbotenes Wort entfernen.")
+    @app_commands.command(name="badword-remove", description="[Admin] Verbotenes Wort entfernen.")
     @is_admin()
     async def bwremove(self, i: discord.Interaction, wort: str):
         await col("config").update_one({"guild_id": i.guild_id}, {"$pull": {"automod.bad_words": wort.lower()}}, upsert=True)
         ivcfg(i.guild_id)
         await i.response.send_message(f"✅ `{wort}` entfernt.", ephemeral=True)
 
-    @setup_group.command(name="stat-channel", description="[Admin] Statistik-Kanal einrichten.")
+    @app_commands.command(name="stat-channel", description="[Admin] Statistik-Kanal einrichten.")
     @is_admin()
     async def statch_cmd(self, i: discord.Interaction, kanal: discord.VoiceChannel, typ: str):
         await i.response.defer()
@@ -95,13 +93,13 @@ class SetupMisc(commands.Cog):
         ivcfg(i.guild_id)
         await i.followup.send(f"✅ Stat-Kanal ({typ}) → {kanal.mention}")
 
-    @afk_group.command(name="set", description="AFK setzen.")
+    @app_commands.command(name="afk", description="AFK setzen.")
     async def afk_cmd(self, i: discord.Interaction, grund: str = "AFK"):
         await i.response.defer()
         await col("afk").update_one({"guild_id": i.guild_id, "user_id": i.user.id}, {"$set": {"grund": grund, "ts": datetime.utcnow()}}, upsert=True)
         await i.followup.send(f"💤 AFK gesetzt: *{grund}*")
 
-    @afk_group.command(name="list", description="Alle AFK User anzeigen.")
+    @app_commands.command(name="afk-list", description="Alle AFK User anzeigen.")
     async def afk_list_cmd(self, i: discord.Interaction):
         await i.response.defer()
         al = await col("afk").find({"guild_id": i.guild_id}).to_list(30)
@@ -124,7 +122,7 @@ class SetupMisc(commands.Cog):
         await col("reminders").insert_one({"user_id": i.user.id, "channel_id": i.channel_id, "nachricht": nachricht, "remind_at": datetime.utcnow() + dl, "done": False})
         await i.followup.send(f"⏰ Erinnerung in **{zeit}**: *{nachricht}*", ephemeral=True)
 
-    @geburtstag_group.command(name="set", description="Geburtstag eintragen.")
+    @app_commands.command(name="geburtstag", description="Geburtstag eintragen.")
     async def bday_cmd(self, i: discord.Interaction, datum: str):
         try:
             datetime.strptime(datum, "%d.%m")
@@ -133,7 +131,7 @@ class SetupMisc(commands.Cog):
         except:
             await i.response.send_message("❌ Format: DD.MM", ephemeral=True)
 
-    @geburtstag_group.command(name="liste", description="Alle Geburtstage anzeigen.")
+    @app_commands.command(name="geburtstag-liste", description="Alle Geburtstage anzeigen.")
     async def bday_list_cmd(self, i: discord.Interaction):
         await i.response.defer()
         bs = await col("birthdays").find({"guild_id": i.guild_id}).sort("datum", 1).to_list(50)
@@ -160,19 +158,19 @@ class SetupMisc(commands.Cog):
         await col("suggestions").insert_one({"guild_id": i.guild_id, "user_id": i.user.id, "username": str(i.user), "vorschlag": vorschlag, "message_id": msg.id, "status": "offen", "ts": datetime.utcnow()})
         await i.followup.send("✅ Vorschlag eingereicht!")
 
-    @cmd_group.command(name="add", description="[Admin] Custom Command erstellen.")
+    @app_commands.command(name="cmd-add", description="[Admin] Custom Command erstellen.")
     @is_admin()
     async def cmdadd(self, i: discord.Interaction, trigger: str, antwort: str):
         await col("custom_commands").update_one({"guild_id": i.guild_id, "trigger": trigger.lower()}, {"$set": {"response": antwort}}, upsert=True)
         await i.response.send_message(f"✅ `{trigger}` erstellt!")
 
-    @cmd_group.command(name="remove", description="[Admin] Custom Command entfernen.")
+    @app_commands.command(name="cmd-remove", description="[Admin] Custom Command entfernen.")
     @is_admin()
     async def cmdremove(self, i: discord.Interaction, trigger: str):
         await col("custom_commands").delete_one({"guild_id": i.guild_id, "trigger": trigger.lower()})
         await i.response.send_message(f"✅ `{trigger}` entfernt!")
 
-    @cmd_group.command(name="list", description="Custom Commands anzeigen.")
+    @app_commands.command(name="cmd-list", description="Custom Commands anzeigen.")
     async def cmdlist(self, i: discord.Interaction):
         await i.response.defer()
         cs = await col("custom_commands").find({"guild_id": i.guild_id}).to_list(50)
