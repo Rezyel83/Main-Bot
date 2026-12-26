@@ -333,10 +333,12 @@ def gchperms(gid):
             '</div>'
         )
 
+    def _cat_badge(p):
+        return ' <span class="tag tag-blue" style="font-size:.7rem">Kategorie</span>' if p.get("for_categories") else ""
     preset_rows = "".join(
         f'<tr>'
         f'<td><b>{p["name"]}</b>'
-        f'{" <span class=\"tag tag-blue\" style=\"font-size:.7rem\">Kategorie</span>" if p.get("for_categories") else ""}</td>'
+        f'{_cat_badge(p)}</td>'
         f'<td>{_role_label(p)}</td>'
         f'<td>{len(p.get("perms",{}))} Rechte</td>'
         f'<td>'
