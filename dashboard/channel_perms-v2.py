@@ -96,10 +96,12 @@ def gchperms(gid):
 
         elif action == "save_preset":
             preset_name = request.form.get("preset_name", "").strip()
-            role_id     = request.form.get("preset_role", "")
+            role_id     = request.form.get("preset_role", "").strip() or None
+            for_cats    = request.form.get("preset_for_cats") == "1" or (role_id is None)
+            preset_cats = request.form.getlist("preset_cats")
             pdata       = request.form.get("preset_perms", "{}")
-            if not preset_name or not role_id:
-                flash("❌ Bitte Preset-Name und Rolle auswählen.", "error")
+            if not preset_name:
+                flash("❌ Bitte einen Preset-Namen eingeben.", "error")
             else:
                 try:
                     pd = json.loads(pdata or "{}")
@@ -123,6 +125,8 @@ def gchperms(gid):
                             presets.append({
                                 "name": preset_name,
                                 "role_id": role_id,
+                                "for_categories": bool(for_cats),
+                                "category_ids": preset_cats,
                                 "perms": pd
                             })
                             ok_save, res_save, err_save = _run_db(
@@ -144,15 +148,20 @@ def gchperms(gid):
                                     flash("❌ Speichern fehlgeschlagen: Kein Config-Dokument gefunden/angelegt.", "error")
                                 else:
                                     ivcfg(int(gid))
-                                    flash(f"✅ Preset '{preset_name}' gespeichert!", "success")
+                                    mode_txt = " (ohne Rolle / Kategorie-Preset)" if not role_id else ""
+                                    flash(f"✅ Preset '{preset_name}' gespeichert{mode_txt}!", "success")
                 except Exception as ex:
                     flash(f"❌ Fehler beim Speichern des Presets: {ex}", "error")
 
         elif action == "apply_preset":
-            preset_name = request.form.get("preset_name_apply", "")
-            channel_id  = request.form.get("preset_channel", "")
-            if not preset_name or not channel_id:
-                flash("❌ Bitte Preset und Ziel auswählen.", "error")
+            preset_name   = request.form.get("preset_name_apply", "")
+            channel_id    = request.form.get("preset_channel", "").strip()
+            selected_cats = request.form.getlist("apply_cats")
+            override_role = request.form.get("apply_role_override", "").strip()
+            if not preset_name:
+                flash("❌ Bitte ein Preset auswählen.", "error")
+            elif not channel_id and not selected_cats:
+                flash("❌ Bitte mindestens ein Ziel (Channel oder Kategorie ankreuzen) auswählen.", "error")
             else:
                 ok_load, cfg, err_load = _run_db(
                     _findone(col("config"), {"guild_id": int(gid)}), bot, "Preset laden"
@@ -165,24 +174,47 @@ def gchperms(gid):
                     if not preset:
                         flash(f"❌ Preset '{preset_name}' wurde nicht gefunden.", "error")
                     else:
-                        pd = preset.get("perms", {})
-                        rid = preset.get("role_id", "")
-                        al = 0; dn = 0
-                        for pn, st in pd.items():
-                            if pn in PBITS:
-                                if st == "allow": al |= PBITS[pn]
-                                elif st == "deny": dn |= PBITS[pn]
-                        try:
-                            r2 = hr.put(
-                                f"{DAPI}/channels/{channel_id}/permissions/{rid}",
-                                headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}", "Content-Type": "application/json"},
-                                json={"allow": str(al), "deny": str(dn), "type": 0},
-                                timeout=8
-                            )
-                            if r2.ok: flash(f"✅ Preset '{preset_name}' angewendet!", "success")
-                            else: flash(f"❌ Discord Fehler: {r2.status_code}", "error")
-                        except Exception as ex:
-                            flash(f"❌ Fehler: {ex}", "error")
+                        rid = override_role or preset.get("role_id") or ""
+                        if not rid:
+                            flash("❌ Dieses Preset hat keine gespeicherte Rolle. Bitte wähle beim Anwenden eine Ziel-Rolle aus.", "error")
+                        else:
+                            pd = preset.get("perms", {})
+                            al = 0; dn = 0
+                            for pn, st in pd.items():
+                                if pn in PBITS:
+                                    if st == "allow": al |= PBITS[pn]
+                                    elif st == "deny": dn |= PBITS[pn]
+
+                            targets = []
+                            if channel_id:
+                                targets.append(channel_id)
+                            for cid_cat in selected_cats:
+                                if cid_cat not in targets:
+                                    targets.append(cid_cat)
+
+                            ok_count = 0
+                            errors = []
+                            for tid in targets:
+                                try:
+                                    r2 = hr.put(
+                                        f"{DAPI}/channels/{tid}/permissions/{rid}",
+                                        headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}", "Content-Type": "application/json"},
+                                        json={"allow": str(al), "deny": str(dn), "type": 0},
+                                        timeout=8
+                                    )
+                                    if r2.ok:
+                                        ok_count += 1
+                                    else:
+                                        errors.append(f"{tid}: HTTP {r2.status_code}")
+                                except Exception as ex:
+                                    errors.append(f"{tid}: {ex}")
+
+                            if ok_count and not errors:
+                                flash(f"✅ Preset '{preset_name}' auf {ok_count} Ziel(e) angewendet!", "success")
+                            elif ok_count and errors:
+                                flash(f"⚠️ Teilweise angewendet ({ok_count} OK), Fehler: {', '.join(errors)}", "warning")
+                            else:
+                                flash(f"❌ Discord Fehler: {', '.join(errors)}", "error")
 
         elif action == "delete_preset":
             preset_name = request.form.get("preset_name_del", "")
@@ -233,8 +265,8 @@ def gchperms(gid):
         f'{"#" if c.get("type") == 0 else "🔊 "}{c["name"]}</option>'
         for c in all_chs
     )
-    # Ziel-Dropdown für Preset anwenden inkl. Kategorien
-    target_opts = '<option value="">Ziel wählen...</option>'
+    # Ziel-Dropdown für Preset anwenden (optional, zusätzlich zu den Kategorie-Checkboxen)
+    target_opts = '<option value="">— Kein einzelnes Ziel —</option>'
     if cats:
         target_opts += '<optgroup label="Kategorien">' + "".join(
             f'<option value="{c["id"]}">📁 {c["name"]}</option>' for c in cats
@@ -249,6 +281,26 @@ def gchperms(gid):
         f'<option value="{r["id"]}">@{r["name"]}</option>'
         for r in sorted(rls, key=lambda x: x.get("position", 0), reverse=True)
     )
+    preset_role_opts = '<option value="">— Nichts auswählen (ohne Rolle / Kategorie) —</option>' + "".join(
+        f'<option value="{r["id"]}">@{r["name"]}</option>'
+        for r in sorted(rls, key=lambda x: x.get("position", 0), reverse=True)
+    )
+    override_role_opts = '<option value="">Preset-Rolle nutzen (Standard)</option>' + "".join(
+        f'<option value="{r["id"]}">@{r["name"]}</option>'
+        for r in sorted(rls, key=lambda x: x.get("position", 0), reverse=True)
+    )
+
+    # Checkboxen für Kategorien
+    def _cat_checkboxes(field_name):
+        if not cats:
+            return '<span style="color:var(--tx2);font-size:.82rem">Keine Kategorien vorhanden.</span>'
+        return '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.35rem">' + "".join(
+            f'<label style="display:inline-flex;align-items:center;gap:.35rem;background:var(--bg3);'
+            f'border:1px solid var(--bdr);border-radius:6px;padding:.35rem .65rem;font-size:.82rem;cursor:pointer">'
+            f'<input type="checkbox" name="{field_name}" value="{c["id"]}">'
+            f'<span>📁 {c["name"]}</span></label>'
+            for c in cats
+        ) + '</div>'
 
     perm_items = "".join(
         f'<div class="perm-item">'
@@ -261,9 +313,15 @@ def gchperms(gid):
         for pn in PBITS
     )
 
+    def _role_label(p):
+        rid = p.get("role_id")
+        if not rid:
+            return "ohne Rolle / Kategorie"
+        return "@" + next((r["name"] for r in rls if r["id"] == rid), "?")
+
     if presets:
         preset_opts = '<option value="">Preset wählen...</option>' + "".join(
-            f'<option value="{p["name"]}">{p["name"]} (@{next((r["name"] for r in rls if r["id"] == p.get("role_id","")),"?")})</option>'
+            f'<option value="{p["name"]}">{p["name"]} ({_role_label(p)})</option>'
             for p in presets
         )
         preset_empty_warn = ""
@@ -277,8 +335,9 @@ def gchperms(gid):
 
     preset_rows = "".join(
         f'<tr>'
-        f'<td><b>{p["name"]}</b></td>'
-        f'<td>@{next((r["name"] for r in rls if r["id"] == p.get("role_id","")),"?")}</td>'
+        f'<td><b>{p["name"]}</b>'
+        f'{" <span class=\"tag tag-blue\" style=\"font-size:.7rem\">Kategorie</span>" if p.get("for_categories") else ""}</td>'
+        f'<td>{_role_label(p)}</td>'
         f'<td>{len(p.get("perms",{}))} Rechte</td>'
         f'<td>'
         f'<form method="POST" style="display:inline">'
@@ -316,23 +375,35 @@ def gchperms(gid):
 
         # Save preset
         '<div class="card"><div class="ct">💾 Als Preset speichern</div>'
-        '<form method="POST" style="display:grid;grid-template-columns:1fr 1fr auto;gap:.75rem;align-items:flex-end">'
+        '<form method="POST">'
         '<input type="hidden" name="action" value="save_preset">'
         '<input type="hidden" name="preset_perms" id="preset-perm-data">'
+        '<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:.75rem;align-items:flex-end">'
         '<div class="fg" style="margin:0"><label class="lbl">Preset Name</label><input name="preset_name" class="inp" placeholder="z.B. nur-lesen" required></div>'
-        f'<div class="fg" style="margin:0"><label class="lbl">Für Rolle</label><select name="preset_role" class="sel" required>{role_opts}</select></div>'
+        f'<div class="fg" style="margin:0"><label class="lbl">Für Rolle (optional)</label><select name="preset_role" class="sel">{preset_role_opts}</select></div>'
         '<button class="btn bp" onclick="syncPresetPerms()">💾 Speichern</button>'
-        '</form></div>'
+        '</div>'
+        '<div style="margin-top:.75rem">'
+        '<label style="display:inline-flex;align-items:center;gap:.45rem;font-size:.84rem;cursor:pointer">'
+        '<input type="checkbox" name="preset_for_cats" value="1"> Für Kategorien vormerken</label>'
+        + _cat_checkboxes("preset_cats") +
+        '</div></form></div>'
 
         # Apply preset
         '<div class="card"><div class="ct">⚡ Preset anwenden</div>'
         + preset_empty_warn +
-        '<form method="POST" style="display:grid;grid-template-columns:1fr 1fr auto;gap:.75rem;align-items:flex-end">'
+        '<form method="POST">'
         '<input type="hidden" name="action" value="apply_preset">'
+        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:.75rem;align-items:flex-end">'
         f'<div class="fg" style="margin:0"><label class="lbl">Preset</label><select name="preset_name_apply" class="sel" required>{preset_opts}</select></div>'
-        f'<div class="fg" style="margin:0"><label class="lbl">Ziel (Channel / Kategorie)</label><select name="preset_channel" class="sel" required>{target_opts}</select></div>'
+        f'<div class="fg" style="margin:0"><label class="lbl">Einzelnes Ziel (optional)</label><select name="preset_channel" class="sel">{target_opts}</select></div>'
+        f'<div class="fg" style="margin:0"><label class="lbl">Ziel-Rolle (bei Preset ohne Rolle)</label><select name="apply_role_override" class="sel">{override_role_opts}</select></div>'
         '<button class="btn bp">⚡ Anwenden</button>'
-        '</form></div>'
+        '</div>'
+        '<div style="margin-top:.75rem">'
+        '<div class="lbl" style="margin-bottom:.25rem">Oder Kategorien ankreuzen (mehrfach auswählbar):</div>'
+        + _cat_checkboxes("apply_cats") +
+        '</div></form></div>'
 
         # Preset list
         '<div class="card"><div class="ct">📋 Gespeicherte Presets</div>'
