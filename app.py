@@ -1,7 +1,9 @@
-import os, time
+import os, time, logging
 from datetime import timedelta
 from flask import Flask, session, redirect, url_for
 import requests as hr
+
+log = logging.getLogger("rld.dashboard")
 
 DAPI = "https://discord.com/api/v10"
 _ugc: dict = {}
@@ -48,14 +50,22 @@ def get_member_name(guild_id, user_id, bot=None):
     if u: return f"{u.get('username', user_id)} / {user_id}"
     return str(user_id)
 
-def runasync(coro, bot, timeout=6):
+def runasync(coro, bot, timeout=6, raise_errors=False):
     import asyncio as _a
     try:
-        loop = bot.loop
-        if loop is None or not loop.is_running(): return None
+        loop = getattr(bot, "loop", None)
+        if loop is None or not loop.is_running():
+            msg = "Bot event loop is not running"
+            log.error(f"runasync failed: {msg}")
+            if raise_errors:
+                raise RuntimeError(msg)
+            return None
         fut = _a.run_coroutine_threadsafe(coro, loop)
         return fut.result(timeout=timeout)
-    except Exception:
+    except Exception as ex:
+        log.exception(f"runasync failed: {type(ex).__name__}: {ex}")
+        if raise_errors:
+            raise
         return None
 
 SHARED_CSS = """
@@ -106,6 +116,7 @@ a{color:inherit;text-decoration:none}
 .al{padding:.8rem 1rem;border-radius:7px;margin-bottom:.875rem}
 .aok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#22c55e}
 .aer{background:rgba(220,38,38,.1);border:1px solid rgba(220,38,38,.25);color:#f87171}
+.awn{background:rgba(249,115,22,.12);border:1px solid rgba(249,115,22,.3);color:#fb923c}
 .sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:1.1rem}
 .sc{background:var(--bg2);border:1px solid var(--bdr);border-radius:12px;padding:1.1rem;transition:all .2s}
 .sc:hover{border-color:var(--r);transform:translateY(-2px)}
@@ -163,8 +174,9 @@ def pg(body, css_extra=""):
 def alerts():
     from flask import get_flashed_messages
     ms = get_flashed_messages(with_categories=True)
+    cls_map = {"success": "aok", "warning": "awn", "error": "aer"}
     return "".join(
-        f'<div class="al {"aok" if c == "success" else "aer"}">{m}</div>'
+        f'<div class="al {cls_map.get(c, "aer")}">{m}</div>'
         for c, m in ms
     )
 

@@ -45,6 +45,14 @@ def _greq(f):
         return f(*a, **kw)
     return dec
 
+def _run_db(coro, bot, label="DB-Operation"):
+    """Führt eine Async-DB-Operation über runasync aus und macht Fehler sichtbar."""
+    try:
+        res = runasync(coro, bot, raise_errors=True)
+        return True, res, None
+    except Exception as ex:
+        return False, None, f"{label} fehlgeschlagen: {type(ex).__name__}: {ex}"
+
 @bp.route("/g/<gid>/chperms", methods=["GET", "POST"])
 @_lreq
 @_greq
@@ -55,18 +63,18 @@ def gchperms(gid):
     chs = dget(f"/guilds/{gid}/channels", isbot=True) or []
     rls = dget(f"/guilds/{gid}/roles", isbot=True) or []
 
-    cats  = [c for c in chs if c.get("type") == 4]
-    tchs  = [c for c in chs if c.get("type") in [0, 5]]
-    vchs  = [c for c in chs if c.get("type") in [2, 13]]
+    cats    = sorted([c for c in chs if c.get("type") == 4], key=lambda c: c.get("position", 0))
+    tchs    = [c for c in chs if c.get("type") in [0, 5]]
+    vchs    = [c for c in chs if c.get("type") in [2, 13]]
     all_chs = sorted(tchs + vchs, key=lambda c: c.get("position", 0))
 
     if request.method == "POST":
         action = request.form.get("action", "apply")
 
         if action == "apply":
-            cid2   = request.form.get("channel_id")
-            rid    = request.form.get("role_id")
-            pdata  = request.form.get("perms", "{}")
+            cid2  = request.form.get("channel_id")
+            rid   = request.form.get("role_id")
+            pdata = request.form.get("perms", "{}")
             if cid2 and rid:
                 try:
                     pd = json.loads(pdata)
@@ -90,67 +98,132 @@ def gchperms(gid):
             preset_name = request.form.get("preset_name", "").strip()
             role_id     = request.form.get("preset_role", "")
             pdata       = request.form.get("preset_perms", "{}")
-            if preset_name and role_id:
+            if not preset_name or not role_id:
+                flash("❌ Bitte Preset-Name und Rolle auswählen.", "error")
+            else:
                 try:
-                    pd = json.loads(pdata)
-                    cfg = runasync(_findone(col("config"), {"guild_id": int(gid)}), bot) or {}
-                    presets = cfg.get("channel_presets", [])
-                    # max 30
-                    if len(presets) >= 60:
-                        flash("❌ Maximal 60 Presets!", "error")
+                    pd = json.loads(pdata or "{}")
+                    if not isinstance(pd, dict):
+                        raise ValueError("Ungültiges Rechte-Format.")
+                    if not pd:
+                        flash("⚠️ Hinweis: Es wurden keine Rechte geändert (leeres Preset) – wird trotzdem gespeichert.", "warning")
+
+                    ok_load, cfg, err_load = _run_db(
+                        _findone(col("config"), {"guild_id": int(gid)}), bot, "Preset laden"
+                    )
+                    if not ok_load:
+                        flash(f"❌ {err_load}", "error")
                     else:
-                        # Remove existing with same name
-                        presets = [p for p in presets if p.get("name") != preset_name]
-                        presets.append({
-                            "name": preset_name,
-                            "role_id": role_id,
-                            "perms": pd
-                        })
-                        runasync(_update(col("config"), {"guild_id": int(gid)}, {"$set": {"channel_presets": presets}}), bot)
-                        ivcfg(int(gid))
-                        flash(f"Preset '{preset_name}' gespeichert!", "success")
+                        cfg = cfg or {}
+                        presets = list(cfg.get("channel_presets") or [])
+                        if len(presets) >= 60:
+                            flash("❌ Maximal 60 Presets!", "error")
+                        else:
+                            presets = [p for p in presets if p.get("name") != preset_name]
+                            presets.append({
+                                "name": preset_name,
+                                "role_id": role_id,
+                                "perms": pd
+                            })
+                            ok_save, res_save, err_save = _run_db(
+                                _update(
+                                    col("config"),
+                                    {"guild_id": int(gid)},
+                                    {"$set": {"channel_presets": presets}},
+                                    upsert=True
+                                ),
+                                bot,
+                                "Preset speichern"
+                            )
+                            if not ok_save:
+                                flash(f"❌ {err_save}", "error")
+                            else:
+                                matched = getattr(res_save, "matched_count", None)
+                                upserted = getattr(res_save, "upserted_id", None)
+                                if matched == 0 and upserted is None:
+                                    flash("❌ Speichern fehlgeschlagen: Kein Config-Dokument gefunden/angelegt.", "error")
+                                else:
+                                    ivcfg(int(gid))
+                                    flash(f"✅ Preset '{preset_name}' gespeichert!", "success")
                 except Exception as ex:
-                    flash(f"❌ Fehler: {ex}", "error")
+                    flash(f"❌ Fehler beim Speichern des Presets: {ex}", "error")
 
         elif action == "apply_preset":
             preset_name = request.form.get("preset_name_apply", "")
             channel_id  = request.form.get("preset_channel", "")
-            if preset_name and channel_id:
-                cfg = runasync(_findone(col("config"), {"guild_id": int(gid)}), bot) or {}
-                presets = cfg.get("channel_presets", [])
-                preset = next((p for p in presets if p["name"] == preset_name), None)
-                if preset:
-                    pd = preset.get("perms", {})
-                    rid = preset.get("role_id", "")
-                    al = 0; dn = 0
-                    for pn, st in pd.items():
-                        if pn in PBITS:
-                            if st == "allow": al |= PBITS[pn]
-                            elif st == "deny": dn |= PBITS[pn]
-                    try:
-                        r2 = hr.put(
-                            f"{DAPI}/channels/{channel_id}/permissions/{rid}",
-                            headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}", "Content-Type": "application/json"},
-                            json={"allow": str(al), "deny": str(dn), "type": 0},
-                            timeout=8
-                        )
-                        if r2.ok: flash(f"Preset '{preset_name}' angewendet!", "success")
-                        else: flash(f"❌ Discord Fehler: {r2.status_code}", "error")
-                    except Exception as ex:
-                        flash(f"❌ Fehler: {ex}", "error")
+            if not preset_name or not channel_id:
+                flash("❌ Bitte Preset und Ziel auswählen.", "error")
+            else:
+                ok_load, cfg, err_load = _run_db(
+                    _findone(col("config"), {"guild_id": int(gid)}), bot, "Preset laden"
+                )
+                if not ok_load:
+                    flash(f"❌ {err_load}", "error")
+                else:
+                    presets = (cfg or {}).get("channel_presets") or []
+                    preset = next((p for p in presets if p.get("name") == preset_name), None)
+                    if not preset:
+                        flash(f"❌ Preset '{preset_name}' wurde nicht gefunden.", "error")
+                    else:
+                        pd = preset.get("perms", {})
+                        rid = preset.get("role_id", "")
+                        al = 0; dn = 0
+                        for pn, st in pd.items():
+                            if pn in PBITS:
+                                if st == "allow": al |= PBITS[pn]
+                                elif st == "deny": dn |= PBITS[pn]
+                        try:
+                            r2 = hr.put(
+                                f"{DAPI}/channels/{channel_id}/permissions/{rid}",
+                                headers={"Authorization": f"Bot {DISCORD_BOT_TOKEN}", "Content-Type": "application/json"},
+                                json={"allow": str(al), "deny": str(dn), "type": 0},
+                                timeout=8
+                            )
+                            if r2.ok: flash(f"✅ Preset '{preset_name}' angewendet!", "success")
+                            else: flash(f"❌ Discord Fehler: {r2.status_code}", "error")
+                        except Exception as ex:
+                            flash(f"❌ Fehler: {ex}", "error")
 
         elif action == "delete_preset":
             preset_name = request.form.get("preset_name_del", "")
             if preset_name:
-                cfg = runasync(_findone(col("config"), {"guild_id": int(gid)}), bot) or {}
-                presets = [p for p in cfg.get("channel_presets", []) if p.get("name") != preset_name]
-                runasync(_update(col("config"), {"guild_id": int(gid)}, {"$set": {"channel_presets": presets}}), bot)
-                ivcfg(int(gid))
-                flash(f"Preset '{preset_name}' gelöscht!", "success")
+                ok_load, cfg, err_load = _run_db(
+                    _findone(col("config"), {"guild_id": int(gid)}), bot, "Preset laden"
+                )
+                if not ok_load:
+                    flash(f"❌ {err_load}", "error")
+                else:
+                    presets = [p for p in ((cfg or {}).get("channel_presets") or []) if p.get("name") != preset_name]
+                    ok_del, res_del, err_del = _run_db(
+                        _update(
+                            col("config"),
+                            {"guild_id": int(gid)},
+                            {"$set": {"channel_presets": presets}},
+                            upsert=True
+                        ),
+                        bot,
+                        "Preset löschen"
+                    )
+                    if not ok_del:
+                        flash(f"❌ {err_del}", "error")
+                    else:
+                        matched = getattr(res_del, "matched_count", None)
+                        upserted = getattr(res_del, "upserted_id", None)
+                        if matched == 0 and upserted is None:
+                            flash("❌ Löschen fehlgeschlagen: Kein Config-Dokument gefunden.", "error")
+                        else:
+                            ivcfg(int(gid))
+                            flash(f"✅ Preset '{preset_name}' gelöscht!", "success")
 
-    # Load presets
-    cfg = runasync(_findone(col("config"), {"guild_id": int(gid)}), bot) or {}
-    presets = cfg.get("channel_presets", [])
+    # Load presets visibly
+    ok_cfg, cfg, err_cfg = _run_db(
+        _findone(col("config"), {"guild_id": int(gid)}), bot, "Presets laden"
+    )
+    if not ok_cfg:
+        flash(f"❌ {err_cfg}", "error")
+        presets = []
+    else:
+        presets = (cfg or {}).get("channel_presets") or []
 
     cat_opts = '<option value="">Alle Kategorien</option>' + "".join(
         f'<option value="{c["id"]}">{c["name"]}</option>' for c in cats
@@ -160,6 +233,18 @@ def gchperms(gid):
         f'{"#" if c.get("type") == 0 else "🔊 "}{c["name"]}</option>'
         for c in all_chs
     )
+    # Ziel-Dropdown für Preset anwenden inkl. Kategorien
+    target_opts = '<option value="">Ziel wählen...</option>'
+    if cats:
+        target_opts += '<optgroup label="Kategorien">' + "".join(
+            f'<option value="{c["id"]}">📁 {c["name"]}</option>' for c in cats
+        ) + '</optgroup>'
+    if all_chs:
+        target_opts += '<optgroup label="Kanäle">' + "".join(
+            f'<option value="{c["id"]}">{"#" if c.get("type") == 0 else "🔊 "}{c["name"]}</option>'
+            for c in all_chs
+        ) + '</optgroup>'
+
     role_opts = '<option value="">Rolle wählen...</option>' + "".join(
         f'<option value="{r["id"]}">@{r["name"]}</option>'
         for r in sorted(rls, key=lambda x: x.get("position", 0), reverse=True)
@@ -176,10 +261,20 @@ def gchperms(gid):
         for pn in PBITS
     )
 
-    preset_opts = '<option value="">Preset wählen...</option>' + "".join(
-        f'<option value="{p["name"]}">{p["name"]} (@{next((r["name"] for r in rls if r["id"] == p.get("role_id","")),"?")})</option>'
-        for p in presets
-    )
+    if presets:
+        preset_opts = '<option value="">Preset wählen...</option>' + "".join(
+            f'<option value="{p["name"]}">{p["name"]} (@{next((r["name"] for r in rls if r["id"] == p.get("role_id","")),"?")})</option>'
+            for p in presets
+        )
+        preset_empty_warn = ""
+    else:
+        preset_opts = '<option value="">Keine Presets gespeichert</option>'
+        preset_empty_warn = (
+            '<div class="al awn" style="margin-bottom:.75rem">'
+            '⚠️ Aktuell sind keine Presets für diesen Server gespeichert.'
+            '</div>'
+        )
+
     preset_rows = "".join(
         f'<tr>'
         f'<td><b>{p["name"]}</b></td>'
@@ -231,10 +326,11 @@ def gchperms(gid):
 
         # Apply preset
         '<div class="card"><div class="ct">⚡ Preset anwenden</div>'
+        + preset_empty_warn +
         '<form method="POST" style="display:grid;grid-template-columns:1fr 1fr auto;gap:.75rem;align-items:flex-end">'
         '<input type="hidden" name="action" value="apply_preset">'
         f'<div class="fg" style="margin:0"><label class="lbl">Preset</label><select name="preset_name_apply" class="sel" required>{preset_opts}</select></div>'
-        f'<div class="fg" style="margin:0"><label class="lbl">Channel</label><select name="preset_channel" class="sel" required>{ch_opts}</select></div>'
+        f'<div class="fg" style="margin:0"><label class="lbl">Ziel (Channel / Kategorie)</label><select name="preset_channel" class="sel" required>{target_opts}</select></div>'
         '<button class="btn bp">⚡ Anwenden</button>'
         '</form></div>'
 
