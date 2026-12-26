@@ -21,7 +21,26 @@ PBITS = {
     "KICK_MEMBERS": 0x2, "BAN_MEMBERS": 0x4, "ADMINISTRATOR": 0x8,
     "MANAGE_GUILD": 0x20, "VIEW_AUDIT_LOG": 0x80, "MANAGE_ROLES": 0x10000000,
     "MANAGE_WEBHOOKS": 0x20000000, "MODERATE_MEMBERS": 0x10000000000,
+    "SEND_TTS_MESSAGES": 0x800,
+    "PIN_MESSAGES": 0x8000000000000,
+    "BYPASS_SLOWMODE": 0x10000000000000,
+    "USE_EXTERNAL_STICKERS": 0x2000000000,
+    "CREATE_PUBLIC_THREADS": 0x800000000,
+    "CREATE_PRIVATE_THREADS": 0x1000000000,
+    "SEND_VOICE_MESSAGES": 0x400000000000,
+    "USE_SOUNDBOARD": 0x40000000000,
+    "USE_EXTERNAL_SOUNDS": 0x200000000000,
+    "USE_VAD": 0x2000000,
+    "PRIORITY_SPEAKER": 0x100,
+    "STREAM": 0x200,
+    "SET_VOICE_CHANNEL_STATUS": 0x1000000000000,
+    "USE_EMBEDDED_ACTIVITIES": 0x8000000000,
+    "USE_EXTERNAL_APPS": 0x4000000000000,
+    "CREATE_EVENTS": 0x200000000,
+    "MANAGE_EVENTS": 0x400000000,
 }
+
+PERM_LABELS = {'SEND_TTS_MESSAGES': 'Text-zu-Sprache-Nachrichten senden', 'PIN_MESSAGES': 'Nachrichten anpinnen', 'BYPASS_SLOWMODE': 'Slow-Modus umgehen', 'USE_EXTERNAL_STICKERS': 'Externe Sticker verwenden', 'CREATE_PUBLIC_THREADS': 'Öffentliche Threads erstellen', 'CREATE_PRIVATE_THREADS': 'Private Threads erstellen', 'SEND_VOICE_MESSAGES': 'Sprachnachrichten senden', 'USE_SOUNDBOARD': 'Soundboard verwenden', 'USE_EXTERNAL_SOUNDS': 'Externe Sounds verwenden', 'USE_VAD': 'Sprachaktivierung verwenden', 'PRIORITY_SPEAKER': 'Very Important Speaker', 'STREAM': 'Video', 'SET_VOICE_CHANNEL_STATUS': 'Status des Sprachkanals festlegen', 'USE_EMBEDDED_ACTIVITIES': 'Aktivitäten nutzen', 'USE_EXTERNAL_APPS': 'Externe App verwenden', 'CREATE_EVENTS': 'Events erstellen', 'MANAGE_EVENTS': 'Events verwalten'}
 
 def _lreq(f):
     @wraps(f)
@@ -304,7 +323,7 @@ def gchperms(gid):
 
     perm_items = "".join(
         f'<div class="perm-item">'
-        f'<span>{pn.replace("_"," ").title()}</span>'
+        f'<span>{PERM_LABELS.get(pn, pn.replace("_"," ").title())}</span>'
         f'<div class="pbtns" data-p="{pn}">'
         f'<button type="button" class="pb pa" onclick="sp(\'{pn}\',\'allow\')">✓</button>'
         f'<button type="button" class="pb pn on" onclick="sp(\'{pn}\',\'neutral\')">−</button>'
