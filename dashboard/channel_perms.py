@@ -309,11 +309,17 @@ def gchperms(gid):
         for r in sorted(rls, key=lambda x: x.get("position", 0), reverse=True)
     )
 
-    # Checkboxen für Kategorien
-    def _cat_checkboxes(field_name):
+    # Checkboxen für Kategorien (mit Alle auswählen / Abwählen)
+    def _cat_checkboxes(field_name, box_id):
         if not cats:
             return '<span style="color:var(--tx2);font-size:.82rem">Keine Kategorien vorhanden.</span>'
-        return '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.35rem">' + "".join(
+        btns = (
+            f'<div style="display:flex;gap:.4rem;margin-top:.35rem;margin-bottom:.15rem">'
+            f'<button type="button" class="btn bs bsm" onclick="toggleCats(\'{box_id}\',true)">☑️ Alle auswählen</button>'
+            f'<button type="button" class="btn bs bsm" onclick="toggleCats(\'{box_id}\',false)">☐ Alle abwählen</button>'
+            f'</div>'
+        )
+        return btns + f'<div id="{box_id}" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.35rem">' + "".join(
             f'<label style="display:inline-flex;align-items:center;gap:.35rem;background:var(--bg3);'
             f'border:1px solid var(--bdr);border-radius:6px;padding:.35rem .65rem;font-size:.82rem;cursor:pointer">'
             f'<input type="checkbox" name="{field_name}" value="{c["id"]}">'
@@ -407,7 +413,7 @@ def gchperms(gid):
         '<div style="margin-top:.75rem">'
         '<label style="display:inline-flex;align-items:center;gap:.45rem;font-size:.84rem;cursor:pointer">'
         '<input type="checkbox" name="preset_for_cats" value="1"> Für Kategorien vormerken</label>'
-        + _cat_checkboxes("preset_cats") +
+        + _cat_checkboxes("preset_cats", "preset-cats-box") +
         '</div></form></div>'
 
         # Apply preset
@@ -423,7 +429,7 @@ def gchperms(gid):
         '</div>'
         '<div style="margin-top:.75rem">'
         '<div class="lbl" style="margin-bottom:.25rem">Oder Kategorien ankreuzen (mehrfach auswählbar):</div>'
-        + _cat_checkboxes("apply_cats") +
+        + _cat_checkboxes("apply_cats", "apply-cats-box") +
         '</div></form></div>'
 
         # Preset list
@@ -443,7 +449,7 @@ def gchperms(gid):
         'document.querySelectorAll(".pn").forEach(b=>b.classList.add("on"));upd()}'
         'function filterCat(cv){document.getElementById("chsel").querySelectorAll("option").forEach(o=>'
         '{o.style.display=(!cv||o.dataset.cat==cv||!o.value)?"":"none"})}'
-        'function syncPresetPerms(){document.getElementById("preset-perm-data").value=JSON.stringify(ps)}'
+        'function toggleCats(id,state){var el=document.getElementById(id);if(!el)return;el.querySelectorAll(\'input[type="checkbox"]\').forEach(cb=>cb.checked=state);}'+'function syncPresetPerms(){document.getElementById("preset-perm-data").value=JSON.stringify(ps)}'
         'resetPerms();'
         '</script>'
     )
